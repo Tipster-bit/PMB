@@ -71,6 +71,7 @@
 
       <aside class="card summary-panel">
         <h2>Ringkasan Pesanan</h2>
+        <div class="order-status-row"><span>Status Pesanan</span><strong id="order-status">Belum Bayar</strong></div>
         <div class="summary-row"><span>Tujuan</span><span id="summary-destination">Pulau Besar</span></div>
         <div class="summary-row"><span>Harga per orang</span><span id="summary-price">Rp 25.000</span></div>
         <div class="summary-row"><span>Jumlah pengunjung</span><span id="summary-count">1</span></div>
@@ -102,6 +103,7 @@
           </label>
 
           <button id="pay-button" class="primary-button">Bayar Sekarang</button>
+          <button id="cancel-button" class="ghost-button hidden">Batalkan Pembayaran</button>
           <p id="payment-message" class="message"></p>
         </div>
 
@@ -115,8 +117,22 @@
         </div>
       </div>
     </section>
+
+    <section id="ticket-section" class="card hidden">
+      <div class="ticket-header">
+        <h2>Tiket Digital</h2>
+        <p>QR code ini berisi ID tiket unik yang dapat dipindai sekali saja.</p>
+      </div>
+      <div class="ticket-body">
+        <div class="ticket-row"><span>ID Tiket</span><strong id="ticket-id">-</strong></div>
+        <canvas id="ticket-qr" width="240" height="240" aria-label="QR Code tiket"></canvas>
+        <button id="download-ticket-button" class="primary-button">Unduh Tiket</button>
+        <p class="ticket-note">Simpan tiket ini. QR dapat dipindai sekali untuk masuk.</p>
+      </div>
+    </section>
   </div>
 
+  <script src="qrcode.bundle.js"></script>
   <script src="script.js"></script>
 </body>
 </html>

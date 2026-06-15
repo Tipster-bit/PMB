@@ -7,7 +7,14 @@ const bookingMessage = document.getElementById('booking-message');
 const paymentSection = document.getElementById('payment-section');
 const backButton = document.getElementById('back-button');
 const payButton = document.getElementById('pay-button');
+const cancelButton = document.getElementById('cancel-button');
 const paymentMessage = document.getElementById('payment-message');
+
+const orderStatusLabel = document.getElementById('order-status');
+const ticketSection = document.getElementById('ticket-section');
+const ticketIdLabel = document.getElementById('ticket-id');
+const ticketCanvas = document.getElementById('ticket-qr');
+const downloadTicketButton = document.getElementById('download-ticket-button');
 
 const summaryDestination = document.getElementById('summary-destination');
 const summaryPrice = document.getElementById('summary-price');
@@ -25,6 +32,12 @@ const emailInput = document.getElementById('email');
 const phoneInput = document.getElementById('phone');
 const paymentDetailsInput = document.getElementById('payment-details');
 const paymentMethodInput = document.getElementById('payment-method');
+
+const orderState = {
+  status: 'belum_bayar',
+  ticketId: null,
+  ticketUsed: false,
+};
 
 function formatRupiah(value) {
   return 'Rp ' + Number(value).toLocaleString('id-ID') + ',00';
@@ -64,6 +77,74 @@ function clampVisitorCount() {
   visitorCountInput.value = count;
 }
 
+function setOrderStatus(status) {
+  orderState.status = status;
+  const labels = {
+    belum_bayar: 'Belum Bayar',
+    lunas: 'Lunas',
+    dibatalkan: 'Dibatalkan',
+  };
+  orderStatusLabel.textContent = labels[status] || 'Tidak Diketahui';
+}
+
+function generateTicketId() {
+  return 'PMB-' + Date.now().toString(36).toUpperCase() + '-' + Math.random().toString(36).slice(2, 10).toUpperCase();
+}
+
+function createTicketQr(text) {
+  return new Promise((resolve, reject) => {
+    if (!window.QRCode || !ticketCanvas) {
+      return reject(new Error('QR code library tidak tersedia'));
+    }
+
+    QRCode.toCanvas(ticketCanvas, text, { errorCorrectionLevel: 'H', width: 240 }, (error) => {
+      if (error) {
+        reject(error);
+      } else {
+        resolve();
+      }
+    });
+  });
+}
+
+function downloadTicket() {
+  if (!orderState.ticketId || orderState.ticketUsed) {
+    window.alert('Tiket sudah digunakan atau tidak tersedia lagi.');
+    return;
+  }
+
+  const link = document.createElement('a');
+  link.href = ticketCanvas.toDataURL('image/png');
+  link.download = `Tiket-PMB-${orderState.ticketId}.png`;
+  link.click();
+}
+
+function validateBookingForm() {
+  if (!fullNameInput.value.trim() || !emailInput.value.trim() || !phoneInput.value.trim()) {
+    bookingMessage.textContent = 'Mohon lengkapi semua informasi pemesanan.';
+    return false;
+  }
+  bookingMessage.textContent = '';
+  return true;
+}
+
+function showPaymentSection() {
+  updateSummary();
+  paymentName.textContent = fullNameInput.value.trim();
+  paymentEmail.textContent = emailInput.value.trim();
+  paymentDestination.textContent = currentName();
+  paymentCount.textContent = visitorCountInput.value;
+  paymentTotal.textContent = summaryTotal.textContent;
+
+  setOrderStatus('belum_bayar');
+  paymentMessage.textContent = '';
+  paymentSection.classList.remove('hidden');
+  cancelButton.classList.remove('hidden');
+  ticketSection.classList.add('hidden');
+  orderState.ticketUsed = false;
+  window.scrollTo({ top: paymentSection.offsetTop - 24, behavior: 'smooth' });
+}
+
 visitorCountInput.addEventListener('change', () => {
   clampVisitorCount();
   updateSummary();
@@ -85,30 +166,11 @@ destinationRadios.forEach((radio) => {
   radio.addEventListener('change', updateSummary);
 });
 
-function validateBookingForm() {
-  if (!fullNameInput.value.trim() || !emailInput.value.trim() || !phoneInput.value.trim()) {
-    bookingMessage.textContent = 'Mohon lengkapi semua informasi pemesanan.';
-    return false;
-  }
-  bookingMessage.textContent = '';
-  return true;
-}
-
 continueButton.addEventListener('click', () => {
   if (!validateBookingForm()) {
     return;
   }
-
-  updateSummary();
-  paymentName.textContent = fullNameInput.value.trim();
-  paymentEmail.textContent = emailInput.value.trim();
-  paymentDestination.textContent = currentName();
-  paymentCount.textContent = visitorCountInput.value;
-  paymentTotal.textContent = summaryTotal.textContent;
-
-  paymentMessage.textContent = '';
-  paymentSection.classList.remove('hidden');
-  window.scrollTo({ top: paymentSection.offsetTop - 24, behavior: 'smooth' });
+  showPaymentSection();
 });
 
 backButton.addEventListener('click', () => {
@@ -116,7 +178,15 @@ backButton.addEventListener('click', () => {
   window.scrollTo({ top: 0, behavior: 'smooth' });
 });
 
-payButton.addEventListener('click', () => {
+cancelButton.addEventListener('click', () => {
+  setOrderStatus('dibatalkan');
+  paymentSection.classList.add('hidden');
+  ticketSection.classList.add('hidden');
+  cancelButton.classList.add('hidden');
+  paymentMessage.textContent = 'Pembayaran telah dibatalkan.';
+});
+
+payButton.addEventListener('click', async () => {
   const details = paymentDetailsInput.value.trim();
   if (!details) {
     paymentMessage.textContent = 'Masukkan detail pembayaran terlebih dahulu.';
@@ -124,7 +194,41 @@ payButton.addEventListener('click', () => {
   }
 
   paymentMessage.textContent = '';
-  alert(`Pembayaran berhasil!\nNama: ${fullNameInput.value.trim()}\nTotal: ${summaryTotal.textContent}`);
+
+  setOrderStatus('lunas');
+  cancelButton.classList.add('hidden');
+  orderState.ticketId = orderState.ticketId || generateTicketId();
+  ticketIdLabel.textContent = orderState.ticketId;
+  ticketSection.classList.remove('hidden');
+
+  try {
+    await createTicketQr(`PMB-TICKET:${orderState.ticketId}`);
+  } catch (error) {
+    paymentMessage.textContent = 'Gagal membuat QR code tiket. Refresh halaman dan coba lagi.';
+    console.error(error);
+    return;
+  }
+
+  downloadTicketButton.disabled = false;
+  downloadTicketButton.classList.remove('disabled');
+  window.scrollTo({ top: ticketSection.offsetTop - 16, behavior: 'smooth' });
+  window.alert(`Pembayaran berhasil!\nNama: ${fullNameInput.value.trim()}\nTotal: ${summaryTotal.textContent}`);
 });
 
-updateSummary();
+downloadTicketButton.addEventListener('click', () => {
+  if (orderState.status !== 'lunas') {
+    paymentMessage.textContent = 'Tiket hanya dapat diunduh setelah pembayaran lunas.';
+    return;
+  }
+
+  downloadTicket();
+});
+
+function initialize() {
+  setOrderStatus('belum_bayar');
+  ticketSection.classList.add('hidden');
+  cancelButton.classList.add('hidden');
+  updateSummary();
+}
+
+initialize();
